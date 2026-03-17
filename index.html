@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Hajwala King - Mobile Edition</title>
+    <style>
+        body { margin: 0; background: #edae49; overflow: hidden; font-family: 'Arial Black', sans-serif; touch-action: none; }
+        #ui { position: absolute; top: 20px; left: 20px; color: white; text-shadow: 2px 2px #000; z-index: 10; pointer-events: none; }
+        #speedo { font-size: 55px; font-weight: bold; color: #00ffcc; font-style: italic; }
+        
+        /* أزرار التحكم للهاتف */
+        .controls { position: absolute; bottom: 30px; width: 100%; display: flex; justify-content: space-between; z-index: 20; padding: 0 30px; box-sizing: border-box; }
+        .btn { width: 85px; height: 85px; background: rgba(0,0,0,0.35); border: 2px solid rgba(255,255,255,0.6); border-radius: 50%; display: flex; justify-content: center; align-items: center; color: white; font-size: 35px; user-select: none; -webkit-tap-highlight-color: transparent; }
+        .btn:active { background: rgba(255,255,255,0.4); transform: scale(0.9); }
+        .side-btns { display: flex; gap: 20px; align-items: flex-end; }
+    </style>
+</head>
+<body>
+
+    <div id="ui">
+        <div style="font-size: 20px; color: #ff3e3e;">KING OF HAJWALA</div>
+        <div id="speedo">000</div>
+        <div style="font-size: 12px; letter-spacing: 3px;">FOR LIFE</div>
+    </div>
+
+    <div class="controls">
+        <!-- التحكم بالدوران (يسار / يمين) -->
+        <div class="side-btns">
+            <div class="btn" id="btnLeft">◀</div>
+            <div class="btn" id="btnRight">▶</div>
+        </div>
+        <!-- التحكم بالسرعة (بنزين / فرامل) -->
+        <div class="side-btns" style="flex-direction: column; gap: 15px;">
+            <div class="btn" id="btnGas" style="border-color: #2ed573;">🚀</div>
+            <div class="btn" id="btnBrake" style="border-color: #ff4757;">🛑</div>
+        </div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+const car = {
+    x: 0, speed: 0, drift: 0, maxSpeed: 28, accel: 0.35, friction: 0.985, steer: 0.06
+};
+
+const particles = []; 
+const inputs = { left: false, right: false, up: false, down: false };
+let roadOffset = 0;
+
+// إعداد أزرار الهاتف
+const setupBtn = (id, key) => {
+    const el = document.getElementById(id);
+    el.addEventListener('touchstart', (e) => { e.preventDefault(); inputs[key] = true; });
+    el.addEventListener('touchend', (e) => { e.preventDefault(); inputs[key] = false; });
+};
+setupBtn('btnLeft', 'left'); setupBtn('btnRight', 'right');
+setupBtn('btnGas', 'up'); setupBtn('btnBrake', 'down');
+
+function createSmoke() {
+    if (Math.abs(car.drift) > 5 && car.speed > 3) {
+        for(let i = 0; i < 3; i++) {
+            particles.push({
+                x: canvas.width/2 + (car.drift * 2.5),
+                y: canvas.height * 0.9,
+                size: Math.random() * 12 + 8,
+                opacity: 0.5,
+                vx: (Math.random() - 0.5) * 4,
+                vy: Math.random() * 3 + 2
+            });
+        }
+    }
+}
+
+function update() {
+    if (inputs.up) car.speed += car.accel;
+    if (inputs.down) car.speed -= car.accel * 2.5;
+    car.speed *= car.friction;
+    if (car.speed < 0) car.speed = 0;
+
+    // فيزياء التخميس (النطلة)
+    if (car.speed > 1) {
+        if (inputs.left) { car.x -= car.steer * car.speed * 2; car.drift = -20; }
+        else if (inputs.right) { car.x += car.steer * car.speed * 2; car.drift = 20; }
+        else { car.drift *= 0.85; }
+    }
+
+    roadOffset += car.speed;
+    createSmoke();
+
+    // تحديث جزيئات الدخان
+    particles.forEach((p, i) => {
+        p.y += p.vy;
+        p.x += p.vx;
+        p.opacity -= 0.015;
+        p.size += 0.4;
+        if (p.opacity <= 0) particles.splice(i, 1);
+    });
+
+    document.getElementById("speedo").innerText = Math.round(car.speed * 12).toString().padStart(3, '0');
+}
+
+function draw() {
+    // الخلفية والرمال
+    ctx.fillStyle = "#87CEEB"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "#edae49"; ctx.fillRect(0, canvas.height/2, canvas.width, canvas.height/2);
+
+    // رسم الطريق الأسفلت
+    ctx.fillStyle = "#222";
+    ctx.beginPath();
+    ctx.moveTo(canvas.width * 0.47, canvas.height * 0.5);
+    ctx.lineTo(canvas.width * 0.53, canvas.height * 0.5);
+    ctx.lineTo(canvas.width * 1.5, canvas.height);
+    ctx.lineTo(-canvas.width * 0.5, canvas.height);
+    ctx.fill();
+
+    // خطوط الطريق المتحركة
+    ctx.strokeStyle = "rgba(255,255,255,0.6)";
+    ctx.setLineDash([]);
+    ctx.lineDashOffset = -roadOffset * 3;
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(canvas.width * 0.5, canvas.height * 0.5);
+    ctx.lineTo(canvas.width * 0.5, canvas.height);
+    ctx.stroke();
+
+    // رسم الدخان الناتج عن التخميس
+    particles.forEach(p => {
+        ctx.fillStyle = `rgba(220, 220, 220, ${p.opacity})`;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+    });
+
+    // رسم السيارة الشبح (من الخلف)
+    ctx.save();
+    ctx.translate(canvas.width/2, canvas.height * 0.88);
+    ctx.rotate(car.drift * Math.PI / 180 * 0.6); // زاوية التخميس
+    
+    // ظل تحت السيارة
+    ctx.fillStyle = "rgba(0,0,0,0.3)";
+    ctx.fillRect(-45, 32, 90, 18);
+
+    // جسم السيارة
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(-40, 0, 80, 42);
+    // الزجاج الخلفي
+    ctx.fillStyle = "#111";
+    ctx.fillRect(-35, 6, 70, 16);
+    // إسطبات خلفية
+    ctx.fillStyle = inputs.down ? "#ff0000" : "#770000";
+    ctx.fillRect(-40, 28, 20, 10);
+    ctx.fillRect(20, 28, 20, 10);
+    
+    ctx.restore();
+
+    requestAnimationFrame(update);
+    requestAnimationFrame(draw);
+}
+
+draw();
+</script>
+</body>
+</html>
